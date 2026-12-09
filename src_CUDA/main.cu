@@ -68,18 +68,28 @@ int getGPUStats()
 	BITCRACKER_CUDA_CHECK( cudaMemGetInfo(&avail, &total) );
 
 	printf("\n\n====================================\nSelected device: GPU %s (ID: %d)\n====================================\n\n", prop.name, gpu_id);
-	printf("Compute capability: %d.%d\n", prop.major, prop.minor ); 
-	printf("Clock rate: %d\n", prop.clockRate );
-	printf("Clock rate: %.0f MHz (%.02f GHz)\n", prop.clockRate * 1e-3f, prop.clockRate * 1e-6f);
-	printf("Memory Clock Rate (KHz): %d\n", prop.memoryClockRate);
+	// clockRate, memoryClockRate, deviceOverlap and kernelExecTimeoutEnabled were
+	// deprecated for years and have been removed from cudaDeviceProp in newer CUDA
+	// toolkits (the ones required for Blackwell/sm_120 codegen). Query the same
+	// info via cudaDeviceGetAttribute instead, which is stable across toolkits.
+	int clockRateKHz=0, memClockRateKHz=0, deviceOverlap=0, kernelExecTimeout=0;
+	cudaDeviceGetAttribute(&clockRateKHz, cudaDevAttrClockRate, gpu_id);
+	cudaDeviceGetAttribute(&memClockRateKHz, cudaDevAttrMemoryClockRate, gpu_id);
+	cudaDeviceGetAttribute(&deviceOverlap, cudaDevAttrGpuOverlap, gpu_id);
+	cudaDeviceGetAttribute(&kernelExecTimeout, cudaDevAttrKernelExecTimeout, gpu_id);
+
+	printf("Compute capability: %d.%d\n", prop.major, prop.minor );
+	printf("Clock rate: %d\n", clockRateKHz );
+	printf("Clock rate: %.0f MHz (%.02f GHz)\n", clockRateKHz * 1e-3f, clockRateKHz * 1e-6f);
+	printf("Memory Clock Rate (KHz): %d\n", memClockRateKHz);
 	printf("Memory Bus Width (bits): %d\n", prop.memoryBusWidth);
-	printf("Peak Memory Bandwidth (GB/s): %f\n", 2.0*prop.memoryClockRate*(prop.memoryBusWidth/8)/1.0e6);
+	printf("Peak Memory Bandwidth (GB/s): %f\n", 2.0*memClockRateKHz*(prop.memoryBusWidth/8)/1.0e6);
 	printf("Device copy overlap: " );
-	if (prop.deviceOverlap) printf("Enabled\n" ); else printf("Disabled\n" );
+	if (deviceOverlap) printf("Enabled\n" ); else printf("Disabled\n" );
 	printf("Async memory engine count: %d\n",  prop.asyncEngineCount);
 	printf("Concurrent kernels: %d\n",  prop.concurrentKernels);
-	printf("Kernel execition timeout: ");	
-	if (prop.kernelExecTimeoutEnabled) printf("Enabled\n" ); else printf("Disabled\n" );
+	printf("Kernel execition timeout: ");
+	if (kernelExecTimeout) printf("Enabled\n" ); else printf("Disabled\n" );
 	printf("Total global mem:  %ld bytes\n", prop.totalGlobalMem );
 	printf("Free memory: %zd bytes\n", avail);
 	printf("Texture Alignment:  %ld\n", prop.textureAlignment );
